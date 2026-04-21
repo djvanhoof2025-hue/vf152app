@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Типография - Калькуляторы</title>
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/calcs/stylecalcs.css">
+</head>
+<body>
+    <div id="authBlock" style="display: none; margin-top: 100px;">
+        <div class="calc-card" style="max-width: 350px; margin: 0 auto;">
+            <h1>Вход в систему</h1>
+            <input type="text" id="login" placeholder="Логин">
+            <input type="password" id="password" placeholder="Пароль">
+            <button class="btn-add" style="width: 100%;" onclick="tryLogin()">Войти</button>
+            <p id="loginErr" style="color:red; display:none; font-size:12px; text-align:center;">Ошибка входа</p>
+        </div>
+    </div>
+
+    <div id="mainBlock" style="display: none;">
+        <div class="nav-panel" id="navPanel"></div>
+
+        <div class="main-wrapper">
+            <div class="calc-card" style="margin-bottom: 20px;">
+                <label>Выберите тип услуги:</label>
+                <select id="calcType" onchange="loadCalculator()">
+                    <option value="">-- Выберите калькулятор --</option>
+                    <option value="magnet.js">Виниловые магниты</option>
+                    <option value="print.js">Цифровая печать</option>
+                    <option value="copy.js">Ксерокопия</option>
+                    <option value="photo.js">Печать фото</option>
+                    <option value="binding.js">Брошюровка</option>
+                    <option value="hardcover.js">Твёрдый переплёт</option>
+                    <option value="lamination.js">Пакетная ламинация</option>
+                    <option value="scan.js">Сканирование документов</option>
+                    <option value="drawings.js">Чертежи и фальцовка</option>
+                </select>
+            </div>
+
+            <div id="calcHolder">
+                <div style="text-align: center; color: #999; padding: 40px;">
+                    Пожалуйста, выберите услугу выше
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Проверка сессии при загрузке
+        async function checkAuth() {
+            const res = await fetch('/api/me');
+            const user = await res.json();
+
+            if (user.role) {
+                showMain(user.role);
+            } else {
+                document.getElementById('authBlock').style.display = 'block';
+                document.getElementById('mainBlock').style.display = 'none';
+            }
+        }
+
+        async function tryLogin() {
+            const login = document.getElementById('login').value;
+            const pass = document.getElementById('password').value;
+            
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ login, password: pass })
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                location.reload(); // Перезагружаем, чтобы сработал checkAuth
+            } else {
+                document.getElementById('loginErr').style.display = 'block';
+            }
+        }
+
+        function showMain(role) {
+            document.getElementById('authBlock').style.display = 'none';
+            document.getElementById('mainBlock').style.display = 'block';
+            
+            const panel = document.getElementById('navPanel');
+            panel.innerHTML = '';
+            if(role === 'admin') panel.innerHTML += '<a href="/admin">⚙️ Админ-панель</a>';
+            panel.innerHTML += '<a href="/api/logout">Выйти</a>';
+        }
+
+async function loadCalculator() {
+    const file = document.getElementById('calcType').value;
+    const holder = document.getElementById('calcHolder');
+    if (!file) return;
+
+    holder.innerHTML = '<div style="text-align:center;">Загрузка...</div>';
+    try {
+        // Динамический импорт скрипта
+        await import(`/calcs/${file}?t=${Date.now()}`);
+        // Получаем зарегистрированную функцию
+        const initFn = window._calcRegistry && window._calcRegistry[file];
+        if (initFn && typeof initFn === 'function') {
+            initFn(holder);
+        } else {
+            throw new Error(`Функция инициализации для ${file} не найдена`);
+        }
+    } catch (err) {
+        holder.innerHTML = '<div style="color:red;">Ошибка модуля. Проверьте консоль.</div>';
+        console.error(err);
+    }
+}
+
+        checkAuth();
+    </script>
+</body>
+</html>
